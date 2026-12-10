@@ -40,6 +40,12 @@ export async function proxy(request: NextRequest) {
     pathname.startsWith("/api/portal/") ||
     // Resized project photos (same exposure as the public storage URLs they come from)
     pathname.startsWith("/api/img/") ||
+    // Public marketplace + customer accounts (pages check sign-in themselves)
+    pathname === "/engineers" ||
+    pathname === "/join" ||
+    pathname === "/signin" ||
+    pathname === "/account" ||
+    pathname.startsWith("/engineers/") ||
     // Service-to-service callbacks; authenticated by a shared token in the route
     pathname.startsWith("/api/internal/") ||
     pathname === "/";

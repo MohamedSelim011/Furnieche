@@ -62,7 +62,8 @@ export function SmartImg({
             }
           }}
           className={cn(
-            "w-full h-full object-cover transition-opacity duration-300",
+            // Fill the wrapper exactly so the photo's own size never stretches the layout
+            "absolute inset-0 w-full h-full object-cover transition-opacity duration-300",
             state === "loaded" ? "opacity-100" : "opacity-0"
           )}
         />

@@ -29,6 +29,18 @@ async function sourceUrl(kind: ImgKind, id: string): Promise<string | null> {
       const e = await prisma.imageEdit.findUnique({ where: { id }, select: { resultUrl: true } });
       return e?.resultUrl ?? null;
     }
+    case "avatar": {
+      const p = await prisma.marketplaceProfile.findUnique({ where: { id }, select: { avatarUrl: true } });
+      return p?.avatarUrl ?? null;
+    }
+    case "pcover": {
+      const p = await prisma.marketplaceProfile.findUnique({ where: { id }, select: { coverUrl: true } });
+      return p?.coverUrl ?? null;
+    }
+    case "portfolio": {
+      const item = await prisma.portfolioItem.findUnique({ where: { id }, select: { imageUrl: true } });
+      return item?.imageUrl ?? null;
+    }
     default:
       return null;
   }

@@ -13,6 +13,8 @@ datasource db {
 enum UserRole {
   ENGINEER
   ADMIN
+  // Marketplace customer (homeowner) — never sees the engineer app
+  CLIENT
 }
 
 enum ProjectRole {
@@ -72,12 +74,14 @@ model User {
   updatedAt               DateTime  @updatedAt
   lastNotificationsReadAt DateTime?
 
-  projects       Project[]
-  comments       Comment[]
-  auditLogs      AuditLog[]
-  projectMembers ProjectMember[]
-  chatReads      ChatRead[]
-  uploadedFiles  ProjectFile[]
+  projects           Project[]
+  comments           Comment[]
+  auditLogs          AuditLog[]
+  projectMembers     ProjectMember[]
+  chatReads          ChatRead[]
+  marketplaceProfile MarketplaceProfile?
+  clientProfile      ClientProfile?
+  uploadedFiles      ProjectFile[]
 
   @@map("users")
 }
@@ -93,9 +97,10 @@ model Company {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  users    User[]
-  projects Project[]
-  invites  CompanyInvite[]
+  users              User[]
+  projects           Project[]
+  invites            CompanyInvite[]
+  marketplaceProfile MarketplaceProfile?
 
   @@map("companies")
 }
@@ -253,6 +258,7 @@ model ProjectFile {
   contractAnalyses ContractAnalysis[]
   comments         Comment[]
   imageEdits       ImageEdit[]
+  portfolioItems   PortfolioItem[]
   createdAt        DateTime           @default(now())
   updatedAt        DateTime           @updatedAt
 
@@ -429,4 +435,79 @@ model ChatRead {
 
   @@id([userId, projectId])
   @@map("chat_reads")
+}
+
+// ─── Marketplace ──────────────────────────────────────────────────────────────
+
+enum ProfileKind {
+  ENGINEER
+  COMPANY
+}
+
+// Public marketplace profile — one per engineer or per company.
+model MarketplaceProfile {
+  id              String      @id @default(uuid())
+  kind            ProfileKind
+  userId          String?     @unique
+  user            User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId       String?     @unique
+  company         Company?    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  slug            String      @unique
+  displayName     String
+  headline        String?
+  bio             String?
+  avatarUrl       String?
+  coverUrl        String?
+  specialties     String[]
+  areas           String[]
+  yearsExperience Int?
+  priceMinPerM2   Int?
+  priceMaxPerM2   Int?
+  // Private for now: used to reach the engineer about customer requests
+  phone           String?
+  whatsapp        String?
+  website         String?
+  instagram       String?
+  isListed        Boolean     @default(false)
+  listedAt        DateTime?
+  // Paid featured placement (not sold yet)
+  featuredUntil   DateTime?
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  portfolio PortfolioItem[]
+
+  @@index([isListed])
+  @@map("marketplace_profiles")
+}
+
+// A portfolio photo, usually picked from one of the engineer's project files.
+model PortfolioItem {
+  id        String             @id @default(uuid())
+  profileId String
+  profile   MarketplaceProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  fileId    String?
+  file      ProjectFile?       @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  imageUrl  String
+  caption   String?
+  order     Int                @default(0)
+  createdAt DateTime           @default(now())
+
+  @@index([profileId, order])
+  @@map("portfolio_items")
+}
+
+// Details a marketplace customer gives at signup (phone is collected, not verified).
+model ClientProfile {
+  userId            String    @id
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phone             String
+  area              String
+  address           String?
+  // Client subscription (contacting engineers, client tools) — activated manually for now
+  subscriptionUntil DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@map("client_profiles")
 }

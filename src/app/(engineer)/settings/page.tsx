@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { Building2, Shield, Trash2, Camera, LogOut, Eye, EyeOff, Loader2, CheckCircle2, Headphones, Zap, Users, Mail, X, Crown } from "lucide-react";
+import { Building2, Shield, Trash2, Camera, LogOut, Eye, EyeOff, Loader2, CheckCircle2, Headphones, Zap, Users, Mail, X, Crown, Store, ChevronRight } from "lucide-react";
+import Link from "next/link";
 import { PageShell } from "@/components/layout/page-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -103,6 +104,23 @@ export default function SettingsPage() {
             {saving ? "Saving..." : "Save"}
           </button>
         )}
+      </div>
+
+      {/* Marketplace profile */}
+      <div className="px-4 mb-4">
+        <Link
+          href="/settings/marketplace"
+          className="flex items-center gap-3 rounded-2xl bg-brand-600 text-white p-4 shadow-sm active:scale-[0.99] transition-transform"
+        >
+          <span className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+            <Store size={20} />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-sm font-bold">Marketplace profile</span>
+            <span className="block text-xs text-white/75">Get found by customers in Cairo</span>
+          </span>
+          <ChevronRight size={18} className="text-white/70" />
+        </Link>
       </div>
 
       {/* Tabs */}

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { createClient } from "@/lib/supabase/server";
-import { syncUser } from "@/lib/sync-user";
+import { isClientUser, syncUser } from "@/lib/sync-user";
 import { sendClientPortalEmail } from "@/lib/email";
 import { getPlan } from "@/lib/plans";
 import { CATEGORY_OTHER_MAX, DEFAULT_FOLDERS, PROJECT_CATEGORIES, type ProjectCategoryValue } from "@/lib/constants";
@@ -38,6 +38,9 @@ export async function POST(req: NextRequest) {
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   await syncUser(user);
+  if (await isClientUser(user.id)) {
+    return NextResponse.json({ error: "Not available for client accounts" }, { status: 403 });
+  }
 
   // Enforce plan project limit
   const dbUser = await prisma.user.findUnique({

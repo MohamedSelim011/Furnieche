@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { createClient } from "@/lib/supabase/server";
-import { syncUser } from "@/lib/sync-user";
+import { isClientUser, syncUser } from "@/lib/sync-user";
 
 export async function GET() {
   const supabase = await createClient();
@@ -27,6 +27,9 @@ export async function PATCH(req: NextRequest) {
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   await syncUser(user);
+  if (await isClientUser(user.id)) {
+    return NextResponse.json({ error: "Not available for client accounts" }, { status: 403 });
+  }
 
   const { companyName, companyEmail, logoUrl } = await req.json();
 

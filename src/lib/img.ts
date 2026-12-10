@@ -2,7 +2,7 @@
 // It converts iPhone HEIC photos, resizes to the requested width and serves
 // compressed WebP, cached on the CDN — never send clients the raw originals.
 
-export type ImgKind = "file" | "media" | "cover" | "edit";
+export type ImgKind = "file" | "media" | "cover" | "edit" | "avatar" | "pcover" | "portfolio";
 
 export const IMG_WIDTHS = [160, 320, 640, 1080, 1600, 2048] as const;
 export type ImgWidth = (typeof IMG_WIDTHS)[number];
