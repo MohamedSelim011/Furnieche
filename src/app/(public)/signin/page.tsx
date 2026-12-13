@@ -11,7 +11,7 @@ import { createClient } from "@/lib/supabase/client";
 import { toast } from "sonner";
 
 function safeNext(next: string | null) {
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/engineers";
+  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
 }
 
 function SignInForm() {

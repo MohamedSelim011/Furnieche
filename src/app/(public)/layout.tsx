@@ -1,9 +1,11 @@
 import Link from "next/link";
 import { getViewer } from "@/lib/viewer";
+import { getClientProjects } from "@/lib/client-projects";
 
 // Public marketplace — separate from the engineer app: full-width, no app navigation.
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
   const viewer = await getViewer();
+  const clientProjects = viewer.kind === "client" ? await getClientProjects(viewer.email, viewer.emailConfirmed) : [];
   const navLink = "px-3 py-2 rounded-lg hover:bg-white whitespace-nowrap";
 
   return (
@@ -28,9 +30,17 @@ export default async function PublicLayout({ children }: { children: React.React
                 </Link>
               </>
             )}
+            {viewer.kind === "client" && clientProjects.length > 0 && (
+              <Link
+                href={clientProjects.length === 1 ? clientProjects[0].portalPath : "/my-projects"}
+                className="px-3.5 py-2 rounded-xl bg-brand-600 text-white whitespace-nowrap hover:bg-brand-700"
+              >
+                {clientProjects.length === 1 ? "My project" : "My projects"}
+              </Link>
+            )}
             {viewer.kind === "client" && (
               <Link href="/account" className={`${navLink} text-brand-700`}>
-                My account
+                Account
               </Link>
             )}
             {viewer.kind === "engineer" && (

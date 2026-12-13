@@ -12,7 +12,7 @@ import { CAIRO_AREAS } from "@/lib/marketplace";
 import { toast } from "sonner";
 
 function safeNext(next: string | null) {
-  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/engineers";
+  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
 }
 
 function JoinForm() {

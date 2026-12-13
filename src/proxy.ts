@@ -45,6 +45,7 @@ export async function proxy(request: NextRequest) {
     pathname === "/join" ||
     pathname === "/signin" ||
     pathname === "/account" ||
+    pathname === "/my-projects" ||
     pathname.startsWith("/engineers/") ||
     // Service-to-service callbacks; authenticated by a shared token in the route
     pathname.startsWith("/api/internal/") ||
@@ -56,7 +57,8 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
-  if (user && (pathname === "/login" || pathname === "/")) {
+  // The homepage itself decides where signed-in users go (dashboard, project or marketplace)
+  if (user && pathname === "/login") {
     const url = request.nextUrl.clone();
     url.pathname = "/dashboard";
     return NextResponse.redirect(url);

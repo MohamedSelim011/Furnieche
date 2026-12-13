@@ -4,7 +4,7 @@ import { syncUser } from "@/lib/sync-user";
 
 export type Viewer =
   | { kind: "guest" }
-  | { kind: "client"; userId: string; name: string | null }
+  | { kind: "client"; userId: string; name: string | null; email: string | null; emailConfirmed: boolean }
   | { kind: "engineer"; userId: string; name: string | null };
 
 /** Who is looking at a public marketplace page. */
@@ -17,7 +17,7 @@ export async function getViewer(): Promise<Viewer> {
   const dbUser = await prisma.user.findUnique({ where: { id: user.id }, select: { role: true, name: true } });
   if (!dbUser) return { kind: "guest" };
   return dbUser.role === "CLIENT"
-    ? { kind: "client", userId: user.id, name: dbUser.name }
+    ? { kind: "client", userId: user.id, name: dbUser.name, email: user.email ?? null, emailConfirmed: Boolean(user.email_confirmed_at) }
     : { kind: "engineer", userId: user.id, name: dbUser.name };
 }
 
