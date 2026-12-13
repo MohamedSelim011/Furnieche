@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Briefcase, Building2, EyeOff, Globe, Instagram, Lock, MapPin, MessageSquare, Sparkles, User, Wallet } from "lucide-react";
+import { Briefcase, Building2, EyeOff, Info, Globe, Instagram, Lock, MapPin, MessageSquare, Sparkles, User, Wallet } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { createClient } from "@/lib/supabase/server";
 import { imgUrl } from "@/lib/img";
-import { formatPriceRange } from "@/lib/marketplace";
+import { formatPriceRange, isSampleProfile } from "@/lib/marketplace";
 import { cardSelect, toCard } from "@/lib/marketplace-public";
 import { SmartImg } from "@/components/smart-img";
 import { EngineerCard } from "@/components/marketplace/engineer-card";
@@ -42,6 +42,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     select: { displayName: true, headline: true, kind: true, isListed: true },
   });
   if (!p?.isListed) return { title: "Furniche", robots: { index: false } };
+  if (isSampleProfile(slug)) return { title: `${p.displayName} (sample profile) | Furniche`, robots: { index: false } };
   const what = p.kind === "COMPANY" ? "Interior design company" : "Interior engineer";
   return {
     title: `${p.displayName} — ${what} in Cairo | Furniche`,
@@ -60,6 +61,7 @@ export default async function EngineerProfilePage({ params }: { params: Promise<
   const viewer = await getViewer();
   const full = viewer.kind !== "guest";
   const joinHref = `/join?next=${encodeURIComponent(`/engineers/${profile.slug}`)}`;
+  const sample = isSampleProfile(profile.slug);
   const PREVIEW_PHOTOS = 3;
   const shownPortfolio = full ? profile.portfolio : profile.portfolio.slice(0, PREVIEW_PHOTOS);
   const hiddenPhotos = profile.portfolio.length - shownPortfolio.length;
@@ -85,6 +87,16 @@ export default async function EngineerProfilePage({ params }: { params: Promise<
 
   return (
     <div className="max-w-5xl mx-auto px-4 pt-4 pb-8">
+      {sample && (
+        <div className="mb-4 flex items-start gap-2 rounded-xl bg-gray-100 border border-gray-200 px-4 py-3 text-sm text-gray-700">
+          <Info size={16} className="shrink-0 mt-0.5" />
+          <span>
+            <strong>Sample profile.</strong> This is an example showing how engineers appear on Furniche. It isn&apos;t a real
+            engineer and can&apos;t be contacted.
+          </span>
+        </div>
+      )}
+
       {preview && (
         <div className="mb-4 flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-100 px-4 py-3 text-sm text-amber-800">
           <EyeOff size={16} className="shrink-0" />
@@ -141,7 +153,17 @@ export default async function EngineerProfilePage({ params }: { params: Promise<
               </div>
             </div>
             <div className="sm:w-64 shrink-0">
-              {full ? (
+              {sample ? (
+                <>
+                  <button
+                    disabled
+                    className="w-full h-12 rounded-xl bg-gray-200 text-gray-500 font-semibold flex items-center justify-center gap-2 cursor-not-allowed"
+                  >
+                    <MessageSquare size={18} /> Contact disabled
+                  </button>
+                  <p className="mt-1.5 text-[11px] text-gray-400 text-center">Sample profiles can&apos;t be contacted</p>
+                </>
+              ) : full ? (
                 <>
                   <button
                     disabled

@@ -1,6 +1,6 @@
 import { randomBytes } from "crypto";
 import { prisma } from "@/lib/prisma";
-import { slugify, type ProfileFor } from "@/lib/marketplace";
+import { SAMPLE_SLUG_PREFIX, slugify, type ProfileFor } from "@/lib/marketplace";
 
 export type ProfileTarget = {
   kind: "ENGINEER" | "COMPANY";
@@ -46,7 +46,9 @@ export function profileWhere(t: ProfileTarget) {
 
 /** A unique, readable URL slug like "nour-design-studio" (or with a short suffix if taken). */
 export async function uniqueSlug(name: string): Promise<string> {
-  const base = slugify(name) || "engineer";
+  let base = slugify(name) || "engineer";
+  // Never let a real profile look like a sample one
+  if (base.startsWith(SAMPLE_SLUG_PREFIX)) base = `pro-${base}`;
   for (let i = 0; i < 5; i++) {
     const candidate = i === 0 ? base : `${base}-${randomBytes(2).toString("hex")}`;
     const taken = await prisma.marketplaceProfile.findUnique({ where: { slug: candidate }, select: { id: true } });

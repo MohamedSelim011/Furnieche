@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Building2, MapPin, Sparkles, User } from "lucide-react";
 import { SmartImg } from "@/components/smart-img";
-import { formatPriceRange } from "@/lib/marketplace";
+import { formatPriceRange, isSampleProfile } from "@/lib/marketplace";
 import type { PublicCard } from "@/lib/marketplace-public";
 
 export function EngineerCard({ card }: { card: PublicCard }) {
@@ -30,9 +30,15 @@ export function EngineerCard({ card }: { card: PublicCard }) {
               </span>
             )}
           </span>
-          <span className="mb-1 flex items-center gap-1 rounded-full bg-oak-50 text-oak-700 px-2 py-0.5 text-[10px] font-bold">
-            <Sparkles size={10} /> New on Furniche
-          </span>
+          {isSampleProfile(card.slug) ? (
+            <span className="mb-1 rounded-full bg-gray-100 text-gray-600 border border-gray-200 px-2 py-0.5 text-[10px] font-bold">
+              Sample profile
+            </span>
+          ) : (
+            <span className="mb-1 flex items-center gap-1 rounded-full bg-oak-50 text-oak-700 px-2 py-0.5 text-[10px] font-bold">
+              <Sparkles size={10} /> New on Furniche
+            </span>
+          )}
         </div>
         <h3 className="mt-2 text-base font-bold text-gray-900 group-hover:text-brand-700 truncate">{card.displayName}</h3>
         {card.headline && <p className="text-sm text-gray-500 line-clamp-2">{card.headline}</p>}

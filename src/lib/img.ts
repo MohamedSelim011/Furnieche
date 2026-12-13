@@ -15,6 +15,8 @@ function version(src: string): string {
 }
 
 export function imgUrl(kind: ImgKind, id: string, width: ImgWidth, srcUrl?: string | null): string {
+  // Photos bundled with the app (e.g. sample profiles) are already web-sized
+  if (srcUrl?.startsWith("/")) return srcUrl;
   return `/api/img/${kind}/${id}?w=${width}${srcUrl ? `&v=${version(srcUrl)}` : ""}`;
 }
 

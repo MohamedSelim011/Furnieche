@@ -68,11 +68,18 @@ export function missingForListing(p: CompletenessInput): string[] {
   return missing;
 }
 
+/** Sample profiles (mock-ups showing how the marketplace works) use this slug prefix. */
+export const SAMPLE_SLUG_PREFIX = "sample-";
+
+export function isSampleProfile(slug: string): boolean {
+  return slug.startsWith(SAMPLE_SLUG_PREFIX);
+}
+
 export function slugify(name: string): string {
   return name
     .toLowerCase()
     .normalize("NFKD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 40);

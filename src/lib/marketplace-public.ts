@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { imgUrl } from "@/lib/img";
+import { isSampleProfile } from "@/lib/marketplace";
 
 export type PublicCard = {
   id: string;
@@ -66,6 +67,10 @@ export async function listPublicProfiles(filters: { area?: string; specialty?: s
     take: 60,
   });
   rows.sort((a, b) => {
+    // Real engineers always come before sample profiles
+    const sa = isSampleProfile(a.slug) ? 1 : 0;
+    const sb = isSampleProfile(b.slug) ? 1 : 0;
+    if (sa !== sb) return sa - sb;
     const fa = a.featuredUntil && a.featuredUntil > now ? 1 : 0;
     const fb = b.featuredUntil && b.featuredUntil > now ? 1 : 0;
     if (fa !== fb) return fb - fa;
