@@ -120,6 +120,8 @@ async function add() {
         priceMaxPerM2: s.priceMaxPerM2,
         coverUrl: img(s.cover),
         isListed: true,
+        reviewStatus: "APPROVED",
+        reviewedAt: new Date(),
         listedAt: new Date(),
         portfolio: { create: s.portfolio.map((name, i) => ({ imageUrl: img(name), order: i + 1 })) },
       },

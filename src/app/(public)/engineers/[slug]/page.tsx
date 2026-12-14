@@ -11,6 +11,7 @@ import { SmartImg } from "@/components/smart-img";
 import { EngineerCard } from "@/components/marketplace/engineer-card";
 import { PortfolioGallery } from "./portfolio-gallery";
 import { getViewer } from "@/lib/viewer";
+import { isPlatformAdmin } from "@/lib/platform-admin";
 
 async function getProfile(slug: string) {
   return prisma.marketplaceProfile.findUnique({
@@ -22,12 +23,12 @@ async function getProfile(slug: string) {
   });
 }
 
-/** Hidden profiles are only visible to their owner (or the company's admins). */
+/** Hidden or not-yet-approved profiles are only visible to their owner, the company's admins and Furniche reviewers. */
 async function canPreview(profile: NonNullable<Awaited<ReturnType<typeof getProfile>>>) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return false;
-  if (profile.userId === user.id) return true;
+  if (profile.userId === user.id || isPlatformAdmin(user)) return true;
   if (profile.companyId) {
     const me = await prisma.user.findUnique({ where: { id: user.id }, select: { companyId: true, role: true } });
     return me?.companyId === profile.companyId && me.role === "ADMIN";
@@ -39,9 +40,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const p = await prisma.marketplaceProfile.findUnique({
     where: { slug },
-    select: { displayName: true, headline: true, kind: true, isListed: true },
+    select: { displayName: true, headline: true, kind: true, isListed: true, reviewStatus: true },
   });
-  if (!p?.isListed) return { title: "Furniche", robots: { index: false } };
+  if (!p?.isListed || p.reviewStatus !== "APPROVED") return { title: "Furniche", robots: { index: false } };
   if (isSampleProfile(slug)) return { title: `${p.displayName} (sample profile) | Furniche`, robots: { index: false } };
   const what = p.kind === "COMPANY" ? "Interior design company" : "Interior engineer";
   return {
@@ -54,7 +55,7 @@ export default async function EngineerProfilePage({ params }: { params: Promise<
   const { slug } = await params;
   const profile = await getProfile(slug);
   if (!profile) notFound();
-  const preview = !profile.isListed;
+  const preview = !profile.isListed || profile.reviewStatus !== "APPROVED";
   if (preview && !(await canPreview(profile))) notFound();
 
   // Guests get a preview; any signed-in account sees the full profile
@@ -70,13 +71,13 @@ export default async function EngineerProfilePage({ params }: { params: Promise<
   const [team, company] = await Promise.all([
     profile.kind === "COMPANY" && profile.companyId
       ? prisma.marketplaceProfile.findMany({
-          where: { kind: "ENGINEER", isListed: true, user: { companyId: profile.companyId } },
+          where: { kind: "ENGINEER", isListed: true, reviewStatus: "APPROVED", user: { companyId: profile.companyId } },
           select: cardSelect,
         })
       : Promise.resolve([]),
     profile.kind === "ENGINEER" && profile.user?.companyId
       ? prisma.marketplaceProfile.findFirst({
-          where: { companyId: profile.user.companyId, isListed: true },
+          where: { companyId: profile.user.companyId, isListed: true, reviewStatus: "APPROVED" },
           select: { slug: true, displayName: true },
         })
       : Promise.resolve(null),
@@ -100,7 +101,13 @@ export default async function EngineerProfilePage({ params }: { params: Promise<
       {preview && (
         <div className="mb-4 flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-100 px-4 py-3 text-sm text-amber-800">
           <EyeOff size={16} className="shrink-0" />
-          <span className="flex-1">Only you can see this. Your profile is hidden from the marketplace.</span>
+          <span className="flex-1">
+            {!profile.isListed
+              ? "Only you can see this. This profile is hidden from the marketplace."
+              : profile.reviewStatus === "REJECTED"
+                ? "Not public: this profile wasn't approved yet."
+                : "Not public yet: this profile is waiting for review by the Furniche team."}
+          </span>
           <Link href="/settings/marketplace" className="font-semibold underline shrink-0">Manage</Link>
         </div>
       )}

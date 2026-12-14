@@ -333,18 +333,24 @@ model Comment {
 // ─── Access Tokens (Client Portal) ───────────────────────────────────────────
 
 model AccessToken {
-  id         String         @id @default(uuid())
-  projectId  String
-  project    Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  token      String         @unique @default(uuid())
+  id          String         @id @default(uuid())
+  projectId   String
+  project     Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  token       String         @unique @default(uuid())
   // OWNER link sees everything including the wallet; VISITOR sees everything
   // except the wallet. Defaults to OWNER so already-issued links (created
   // before this field existed) keep behaving exactly as they do today.
-  type       PortalLinkType @default(OWNER)
-  isActive   Boolean        @default(true)
-  expiresAt  DateTime?
-  lastUsedAt DateTime?
-  createdAt  DateTime       @default(now())
+  type        PortalLinkType @default(OWNER)
+  // VISITOR scopes (ignored for OWNER links). Defaults keep existing visitor
+  // links showing everything except the wallet, as before.
+  allFolders  Boolean        @default(true)
+  folderIds   String[]       @default([])
+  showUpdates Boolean        @default(true)
+  allowChat   Boolean        @default(true)
+  isActive    Boolean        @default(true)
+  expiresAt   DateTime?
+  lastUsedAt  DateTime?
+  createdAt   DateTime       @default(now())
 
   @@map("access_tokens")
 }
@@ -444,15 +450,22 @@ enum ProfileKind {
   COMPANY
 }
 
+// Platform admin review before a profile can appear on the marketplace
+enum ProfileReview {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 // Public marketplace profile — one per engineer or per company.
 model MarketplaceProfile {
-  id              String      @id @default(uuid())
+  id              String        @id @default(uuid())
   kind            ProfileKind
-  userId          String?     @unique
-  user            User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  companyId       String?     @unique
-  company         Company?    @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  slug            String      @unique
+  userId          String?       @unique
+  user            User?         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyId       String?       @unique
+  company         Company?      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  slug            String        @unique
   displayName     String
   headline        String?
   bio             String?
@@ -468,16 +481,22 @@ model MarketplaceProfile {
   whatsapp        String?
   website         String?
   instagram       String?
-  isListed        Boolean     @default(false)
+  isListed        Boolean       @default(false)
   listedAt        DateTime?
+  // Public only when isListed AND APPROVED by the platform admin
+  reviewStatus    ProfileReview @default(PENDING)
+  reviewNote      String?
+  reviewedAt      DateTime?
+  submittedAt     DateTime?
   // Paid featured placement (not sold yet)
   featuredUntil   DateTime?
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
 
   portfolio PortfolioItem[]
 
   @@index([isListed])
+  @@index([reviewStatus])
   @@map("marketplace_profiles")
 }
 

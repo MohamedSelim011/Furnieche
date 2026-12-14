@@ -5,6 +5,7 @@ import { isPortalTokenValid } from "@/lib/authz";
 import { CLIENT_COOKIE_NAME } from "@/lib/constants";
 import { createChatMessage, getChatMessages, resolveAttachment } from "@/lib/chat";
 import { sendNewCommentEmail } from "@/lib/email";
+import { filterChatForScope, portalScope, portalVisibility } from "@/lib/portal-scope";
 
 async function resolvePortal(tokenFromRequest: string | null | undefined) {
   const cookieStore = await cookies();
@@ -16,14 +17,17 @@ async function resolvePortal(tokenFromRequest: string | null | undefined) {
       project: { select: { id: true, name: true, clientName: true, clientEmail: true, engineer: { select: { email: true, name: true } } } },
     },
   });
-  return isPortalTokenValid(accessToken) ? accessToken : null;
+  if (!isPortalTokenValid(accessToken)) return null;
+  return { ...accessToken, scope: portalScope(accessToken) };
 }
 
 // GET /api/portal/chat?token=... — the project's chat for the client
 export async function GET(req: NextRequest) {
   const portal = await resolvePortal(req.nextUrl.searchParams.get("token"));
   if (!portal) return NextResponse.json({ error: "Invalid session" }, { status: 401 });
-  return NextResponse.json({ messages: await getChatMessages(portal.projectId) });
+  if (!portal.scope.chat) return NextResponse.json({ error: "Chat isn't available on this link" }, { status: 403 });
+  const messages = await getChatMessages(portal.projectId);
+  return NextResponse.json({ messages: await filterChatForScope(portal.projectId, portal.scope, messages) });
 }
 
 // POST /api/portal/chat — client message. Body: { token, body, fileId?, updateId? }
@@ -31,12 +35,18 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => null);
   const portal = await resolvePortal(body?.token);
   if (!portal) return NextResponse.json({ error: "Invalid session" }, { status: 401 });
+  if (!portal.scope.chat) return NextResponse.json({ error: "Chat isn't available on this link" }, { status: 403 });
 
   const text = typeof body?.body === "string" ? body.body.trim() : "";
   if (!text) return NextResponse.json({ error: "Message is empty" }, { status: 400 });
 
   const attachment = await resolveAttachment(portal.projectId, body?.fileId, body?.updateId);
   if (!attachment) return NextResponse.json({ error: "Attachment not found" }, { status: 404 });
+  if (attachment.fileId || attachment.updateId) {
+    const v = await portalVisibility(portal.projectId, portal.scope);
+    const visible = attachment.fileId ? await v.fileOk(attachment.fileId) : v.updateOk(attachment.updateId!);
+    if (!visible) return NextResponse.json({ error: "Attachment not found" }, { status: 404 });
+  }
 
   const message = await createChatMessage({
     projectId: portal.projectId,

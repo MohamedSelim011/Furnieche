@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Building2, ExternalLink, Loader2, Pencil, User } from "lucide-react";
+import { ArrowLeft, Building2, ExternalLink, Loader2, Pencil, ShieldCheck, User } from "lucide-react";
 import { PageShell } from "@/components/layout/page-shell";
 import { SmartImg } from "@/components/smart-img";
 import { imgUrl } from "@/lib/img";
@@ -20,9 +20,21 @@ type ProfileSummary = {
     headline: string | null;
     avatarUrl: string | null;
     isListed: boolean;
+    reviewStatus: "PENDING" | "APPROVED" | "REJECTED";
+    reviewNote: string | null;
   } | null;
   missing: string[] | null;
+  /** Only present for Furniche platform admins */
+  reviewQueue?: number;
 };
+
+function statusOf(p: ProfileSummary["profile"]) {
+  if (!p) return { label: "Not set up", cls: "bg-gray-100 text-gray-500" };
+  if (!p.isListed) return { label: "Hidden", cls: "bg-amber-50 text-amber-700" };
+  if (p.reviewStatus === "APPROVED") return { label: "Visible", cls: "bg-green-50 text-green-700" };
+  if (p.reviewStatus === "REJECTED") return { label: "Not approved", cls: "bg-red-50 text-red-700" };
+  return { label: "In review", cls: "bg-blue-50 text-blue-700" };
+}
 
 function ProfileCard({ target, data, onChange }: { target: ProfileFor; data: ProfileSummary; onChange: (d: ProfileSummary) => void }) {
   const [toggling, setToggling] = useState(false);
@@ -41,8 +53,18 @@ function ProfileCard({ target, data, onChange }: { target: ProfileFor; data: Pro
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body?.error);
-      onChange({ ...data, profile: { ...p, isListed: body.profile.isListed }, missing: body.missing });
-      toast.success(body.profile.isListed ? "You're now visible on the marketplace" : "Hidden from the marketplace");
+      onChange({
+        ...data,
+        profile: { ...p, isListed: body.profile.isListed, reviewStatus: body.profile.reviewStatus, reviewNote: body.profile.reviewNote },
+        missing: body.missing,
+      });
+      toast.success(
+        !body.profile.isListed
+          ? "Hidden from the marketplace"
+          : body.profile.reviewStatus === "APPROVED"
+            ? "You're now visible on the marketplace"
+            : "Sent for review — you'll appear once Furniche approves your profile"
+      );
     } catch (err) {
       toast.error(err instanceof Error && err.message ? err.message : "Couldn't change visibility");
     } finally {
@@ -67,15 +89,23 @@ function ProfileCard({ target, data, onChange }: { target: ProfileFor; data: Pro
           <p className="text-base font-bold text-gray-900 truncate">{p?.displayName ?? data.defaults.displayName}</p>
           {p?.headline && <p className="text-xs text-gray-500 truncate">{p.headline}</p>}
         </div>
-        <span
-          className={cn(
-            "text-[11px] font-bold rounded-full px-2.5 py-1 shrink-0",
-            !p ? "bg-gray-100 text-gray-500" : p.isListed ? "bg-green-50 text-green-700" : "bg-amber-50 text-amber-700"
-          )}
-        >
-          {!p ? "Not set up" : p.isListed ? "Visible" : "Hidden"}
+        <span className={cn("text-[11px] font-bold rounded-full px-2.5 py-1 shrink-0", statusOf(p).cls)}>
+          {statusOf(p).label}
         </span>
       </div>
+
+      {p?.isListed && p.reviewStatus === "PENDING" && (
+        <p className="mt-3 rounded-xl bg-blue-50/70 border border-blue-100 p-3 text-xs text-blue-800">
+          Your profile is waiting for review by the Furniche team. It appears on the marketplace once approved.
+        </p>
+      )}
+      {p?.reviewStatus === "REJECTED" && (
+        <div className="mt-3 rounded-xl bg-red-50/70 border border-red-100 p-3 text-xs text-red-800">
+          <p className="font-semibold mb-0.5">Not approved yet</p>
+          {p.reviewNote && <p className="whitespace-pre-line">{p.reviewNote}</p>}
+          <p className="mt-1">Update your profile, then switch visibility off and on to send it for review again.</p>
+        </div>
+      )}
 
       {p && missing.length > 0 && (
         <div className="mt-3 rounded-xl bg-amber-50/70 border border-amber-100 p-3">
@@ -163,6 +193,21 @@ export default function MarketplaceSettingsPage() {
           </div>
         ) : (
           <>
+            {me?.reviewQueue !== undefined && (
+              <Link
+                href="/admin/marketplace"
+                className="flex items-center gap-3 rounded-2xl bg-brand-800 text-white p-4"
+              >
+                <ShieldCheck size={20} className="shrink-0" />
+                <span className="flex-1">
+                  <span className="block text-sm font-semibold">Review marketplace profiles</span>
+                  <span className="block text-xs text-white/70">Furniche admin</span>
+                </span>
+                <span className="text-xs font-bold rounded-full bg-white text-brand-800 px-2.5 py-1">
+                  {me.reviewQueue} waiting
+                </span>
+              </Link>
+            )}
             {me && <ProfileCard target="me" data={me} onChange={setMe} />}
             {company && <ProfileCard target="company" data={company} onChange={setCompany} />}
             {!company && (
@@ -171,7 +216,7 @@ export default function MarketplaceSettingsPage() {
               </p>
             )}
             <p className="text-xs text-gray-400 px-1 pt-2">
-              Profiles start hidden. Your phone and WhatsApp stay private. Customers will reach you through
+              Profiles start hidden. When you switch one on, the Furniche team reviews it before it goes public. Your phone and WhatsApp stay private. Customers will reach you through
               requests in Furniche.
             </p>
           </>

@@ -37,10 +37,12 @@ function toViewerPhoto(f: File): ViewerPhoto {
 function FileGroup({
   files,
   token,
+  allowChat,
   onOpenPhoto,
 }: {
   files: File[];
   token: string;
+  allowChat: boolean;
   onOpenPhoto: (photos: File[], index: number) => void;
 }) {
   const photos = files.filter((f) => f.type === "IMAGE");
@@ -74,19 +76,30 @@ function FileGroup({
           <a href={file.url} target="_blank" rel="noreferrer" className="flex-1 min-w-0">
             <span className="block text-xs text-gray-700 truncate" dir="auto">{file.name}</span>
           </a>
-          <Link
-            href={`/portal/${token}/chat?file=${file.id}`}
-            className="shrink-0 flex items-center gap-1 rounded-full bg-brand-50 text-brand-700 px-2.5 py-1.5 text-[11px] font-semibold"
-          >
-            <MessageCircle size={12} /> Discuss
-          </Link>
+          {allowChat && (
+            <Link
+              href={`/portal/${token}/chat?file=${file.id}`}
+              className="shrink-0 flex items-center gap-1 rounded-full bg-brand-50 text-brand-700 px-2.5 py-1.5 text-[11px] font-semibold"
+            >
+              <MessageCircle size={12} /> Discuss
+            </Link>
+          )}
         </div>
       ))}
     </div>
   );
 }
 
-export function ScopeSection({ folders, token }: { folders: Folder[]; token: string }) {
+export function ScopeSection({
+  folders,
+  token,
+  allowChat = true,
+}: {
+  folders: Folder[];
+  token: string;
+  /** Visitor links can be shared without chat (and so without AI edits) */
+  allowChat?: boolean;
+}) {
   // Open the folder with the most photos first — that's what clients come to see
   const photoCount = (f: Folder) =>
     f.files.filter((x) => x.type === "IMAGE").length +
@@ -129,14 +142,14 @@ export function ScopeSection({ folders, token }: { folders: Folder[]; token: str
                 {open && (
                   <div className="mt-3 space-y-4">
                     {count === 0 && <p className="text-xs text-gray-400">No files yet</p>}
-                    {folder.files.length > 0 && <FileGroup files={folder.files} token={token} onOpenPhoto={openPhoto} />}
+                    {folder.files.length > 0 && <FileGroup files={folder.files} token={token} allowChat={allowChat} onOpenPhoto={openPhoto} />}
                     {folder.children?.map((child) =>
                       child.files.length > 0 ? (
                         <div key={child.id}>
                           <p className="text-xs font-semibold text-gray-600 mb-2 flex items-center gap-1.5">
                             <FolderOpen size={12} className="text-gray-400" /> {child.name}
                           </p>
-                          <FileGroup files={child.files} token={token} onOpenPhoto={openPhoto} />
+                          <FileGroup files={child.files} token={token} allowChat={allowChat} onOpenPhoto={openPhoto} />
                         </div>
                       ) : null
                     )}
@@ -153,7 +166,7 @@ export function ScopeSection({ folders, token }: { folders: Folder[]; token: str
           photos={viewer.photos.map(toViewerPhoto)}
           startIndex={viewer.index}
           onClose={() => setViewer(null)}
-          actions={(photo) => (
+          actions={allowChat ? (photo) => (
             <>
               <Link
                 href={`/portal/${token}/chat?file=${photo.id}`}
@@ -168,7 +181,7 @@ export function ScopeSection({ folders, token }: { folders: Folder[]; token: str
                 <Sparkles size={15} /> Edit with AI
               </Link>
             </>
-          )}
+          ) : undefined}
         />
       )}
     </div>

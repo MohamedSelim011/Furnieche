@@ -54,14 +54,22 @@ export function toCard(p: CardRow): PublicCard {
 }
 
 /** Listed profiles; featured (paid) first, then newest. */
-export async function listPublicProfiles(filters: { area?: string; specialty?: string; kind?: "ENGINEER" | "COMPANY" }) {
+export async function listPublicProfiles(filters: { area?: string; specialty?: string; kind?: "ENGINEER" | "COMPANY"; q?: string }) {
   const now = new Date();
   const rows = await prisma.marketplaceProfile.findMany({
     where: {
       isListed: true,
+      reviewStatus: "APPROVED",
       ...(filters.area && { areas: { has: filters.area } }),
       ...(filters.specialty && { specialties: { has: filters.specialty } }),
       ...(filters.kind && { kind: filters.kind }),
+      ...(filters.q && {
+        OR: [
+          { displayName: { contains: filters.q, mode: "insensitive" as const } },
+          { headline: { contains: filters.q, mode: "insensitive" as const } },
+          { bio: { contains: filters.q, mode: "insensitive" as const } },
+        ],
+      }),
     },
     select: { ...cardSelect, featuredUntil: true, listedAt: true },
     take: 60,

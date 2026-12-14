@@ -2,6 +2,7 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { isPortalTokenValid } from "@/lib/authz";
+import { portalScope, portalVisibility } from "@/lib/portal-scope";
 import { CLIENT_COOKIE_NAME } from "@/lib/constants";
 import { createChatMessage } from "@/lib/chat";
 import { ImageEditError, editPhoto } from "@/lib/gemini";
@@ -39,6 +40,11 @@ export async function POST(req: NextRequest) {
     where: { id: typeof body?.fileId === "string" ? body.fileId : "", folder: { projectId }, type: "IMAGE" },
   });
   if (!file) return NextResponse.json({ error: "Photo not found" }, { status: 404 });
+  // AI edits are posted to the chat, so visitor links need chat and the photo's folder
+  const scope = portalScope(accessToken);
+  if (!scope.chat || !(await portalVisibility(projectId, scope)).folderOk(file.folderId)) {
+    return NextResponse.json({ error: "Photo not found" }, { status: 404 });
+  }
 
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const usedToday = await prisma.imageEdit.count({ where: { accessTokenId: accessToken.id, createdAt: { gte: since } } });

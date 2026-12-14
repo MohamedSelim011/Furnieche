@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { createClient } from "@/lib/supabase/server";
 import { syncUser } from "@/lib/sync-user";
 import { getProjectAccess, canEdit } from "@/lib/authz";
+import { parseVisitorScope } from "@/lib/link-scope";
 
 // GET /api/projects/[id]/links — list the client portal links for this project
 export async function GET(
@@ -40,12 +41,23 @@ export async function POST(
   const access = await getProjectAccess(user.id, id);
   if (!canEdit(access)) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  const { type } = await req.json();
+  const body = await req.json();
+  const { type } = body;
   if (type !== "OWNER" && type !== "VISITOR") {
     return NextResponse.json({ error: "Invalid link type" }, { status: 400 });
   }
+  const scope = type === "VISITOR" ? await parseVisitorScope(id, body) : {};
 
   const link = await prisma.$transaction(async (tx) => {
+    // A regenerated visitor link keeps the scopes of the one it replaces
+    const previous =
+      type === "VISITOR"
+        ? await tx.accessToken.findFirst({
+            where: { projectId: id, type, isActive: true },
+            orderBy: { createdAt: "desc" },
+            select: { allFolders: true, folderIds: true, showUpdates: true, allowChat: true },
+          })
+        : null;
     // Regenerating retires any existing active link of this type — a
     // previously shared link of that type stops working the moment a new
     // one is issued.
@@ -54,7 +66,7 @@ export async function POST(
       data: { isActive: false },
     });
     return tx.accessToken.create({
-      data: { projectId: id, type, isActive: true },
+      data: { projectId: id, type, isActive: true, ...(previous ?? {}), ...scope },
     });
   });
 

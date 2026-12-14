@@ -4,38 +4,26 @@ import { SearchX } from "lucide-react";
 import { CAIRO_AREAS, SPECIALTIES } from "@/lib/marketplace";
 import { listPublicProfiles } from "@/lib/marketplace-public";
 import { EngineerCard } from "@/components/marketplace/engineer-card";
-import { cn } from "@/lib/utils";
 import { getViewer } from "@/lib/viewer";
+import { MarketplaceFilters } from "@/components/marketplace/marketplace-filters";
 
 export const metadata: Metadata = {
   title: "Find an interior engineer in Cairo | Furniche",
   description: "Browse interior engineers and design companies in Cairo, see their work, and request a consultation.",
 };
 
-function filterHref(current: Record<string, string | undefined>, key: string, value: string | undefined) {
-  const next = new URLSearchParams();
-  for (const [k, v] of Object.entries({ ...current, [key]: value })) if (v) next.set(k, v);
-  const qs = next.toString();
-  return `/engineers${qs ? `?${qs}` : ""}`;
-}
-
 export default async function EngineersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ area?: string; specialty?: string; type?: string }>;
+  searchParams: Promise<{ area?: string; specialty?: string; type?: string; q?: string }>;
 }) {
   const sp = await searchParams;
   const area = CAIRO_AREAS.find((a) => a === sp.area);
   const specialty = SPECIALTIES.find((s) => s === sp.specialty);
   const kind = sp.type === "company" ? "COMPANY" : sp.type === "engineer" ? "ENGINEER" : undefined;
-  const [cards, viewer] = await Promise.all([listPublicProfiles({ area, specialty, kind }), getViewer()]);
-  const current = { area, specialty, type: sp.type };
-
-  const pill = (active: boolean) =>
-    cn(
-      "shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
-      active ? "bg-brand-600 border-brand-600 text-white" : "bg-white border-gray-200 text-gray-600 hover:border-gray-300"
-    );
+  const q = sp.q?.trim().slice(0, 60) || undefined;
+  const [cards, viewer] = await Promise.all([listPublicProfiles({ area, specialty, kind, q }), getViewer()]);
+  const current = { q, area, specialty, type: kind ? sp.type : undefined };
 
   return (
     <div className="max-w-5xl mx-auto px-4 pt-8 pb-4">
@@ -55,25 +43,7 @@ export default async function EngineersPage({
         </div>
       )}
 
-      <div className="mt-6 space-y-2">
-        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-          <Link href={filterHref(current, "type", undefined)} className={pill(!kind)}>Everyone</Link>
-          <Link href={filterHref(current, "type", "engineer")} className={pill(kind === "ENGINEER")}>Engineers</Link>
-          <Link href={filterHref(current, "type", "company")} className={pill(kind === "COMPANY")}>Companies</Link>
-        </div>
-        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-          <Link href={filterHref(current, "area", undefined)} className={pill(!area)}>All areas</Link>
-          {CAIRO_AREAS.map((a) => (
-            <Link key={a} href={filterHref(current, "area", a)} className={pill(area === a)}>{a}</Link>
-          ))}
-        </div>
-        <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
-          <Link href={filterHref(current, "specialty", undefined)} className={pill(!specialty)}>All specialties</Link>
-          {SPECIALTIES.map((s) => (
-            <Link key={s} href={filterHref(current, "specialty", s)} className={pill(specialty === s)}>{s}</Link>
-          ))}
-        </div>
-      </div>
+      <MarketplaceFilters current={current} areas={CAIRO_AREAS} specialties={SPECIALTIES} count={cards.length} />
 
       {cards.length === 0 ? (
         <div className="mt-12 flex flex-col items-center text-center py-12">

@@ -7,19 +7,26 @@ import { Clock, MessageCircle, Wallet } from "lucide-react";
 export function PortalNav({
   token,
   linkType,
+  allowChat = true,
 }: {
   token: string;
   /** VISITOR links hide the Wallet tab entirely — they never see financials. */
   linkType: "OWNER" | "VISITOR";
+  /** Visitor links can be shared without chat */
+  allowChat?: boolean;
 }) {
   const pathname = usePathname();
   const tabs = [
     { href: `/portal/${token}`, label: "Updates", icon: Clock, active: pathname === `/portal/${token}` },
-    { href: `/portal/${token}/chat`, label: "Chat", icon: MessageCircle, active: pathname.endsWith("/chat") },
+    ...(allowChat
+      ? [{ href: `/portal/${token}/chat`, label: "Chat", icon: MessageCircle, active: pathname.endsWith("/chat") }]
+      : []),
     ...(linkType === "OWNER"
       ? [{ href: `/portal/${token}/wallet`, label: "Wallet", icon: Wallet, active: pathname.endsWith("/wallet") }]
       : []),
   ];
+  // A single tab has nowhere to go
+  if (tabs.length < 2) return null;
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-gray-100 safe-area-pb">

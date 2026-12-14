@@ -7,6 +7,7 @@ import {
   CAIRO_AREAS, PROFILE_LIMITS, SPECIALTIES, missingForListing, type ProfileFor,
 } from "@/lib/marketplace";
 import { getProfileTarget, profileWhere, uniqueSlug } from "@/lib/marketplace-server";
+import { isPlatformAdmin } from "@/lib/platform-admin";
 
 async function auth(req: NextRequest) {
   const supabase = await createClient();
@@ -14,7 +15,7 @@ async function auth(req: NextRequest) {
   if (!user) return null;
   await syncUser(user);
   const target = req.nextUrl.searchParams.get("for") === "company" ? "company" : "me";
-  return { userId: user.id, target: target as ProfileFor };
+  return { userId: user.id, user, target: target as ProfileFor };
 }
 
 async function loadProfile(where: { userId: string } | { companyId: string }) {
@@ -36,11 +37,15 @@ export async function GET(req: NextRequest) {
   if (!target) return NextResponse.json({ error: "Not allowed" }, { status: 403 });
 
   const profile = await loadProfile(profileWhere(target));
+  const admin = isPlatformAdmin(a.user);
   return NextResponse.json({
     kind: target.kind,
     defaults: target.defaults,
     profile,
     missing: profile ? missingFor(profile) : null,
+    ...(admin && {
+      reviewQueue: await prisma.marketplaceProfile.count({ where: { reviewStatus: "PENDING", isListed: true } }),
+    }),
   });
 }
 
@@ -146,11 +151,16 @@ export async function PATCH(req: NextRequest) {
     }
   }
 
+  // Turning visibility on sends a not-yet-approved profile to the Furniche
+  // review queue; it appears publicly only once approved. Approved profiles
+  // can be hidden and shown again freely.
+  const needsReview = isListed === true && profile.reviewStatus !== "APPROVED";
   const updated = await prisma.marketplaceProfile.update({
     where: { id: profile.id },
     data: {
       isListed: isListed === true,
       ...(isListed === true && !profile.listedAt && { listedAt: new Date() }),
+      ...(needsReview && { reviewStatus: "PENDING", submittedAt: new Date(), reviewNote: null }),
     },
     include: { portfolio: { orderBy: { order: "asc" } } },
   });

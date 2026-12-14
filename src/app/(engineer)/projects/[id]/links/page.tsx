@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Loader2, Copy, RefreshCw, ShieldCheck, Eye, Ban, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
+import { DEFAULT_VISITOR_SCOPE, VisitorScopeEditor, type VisitorScope } from "./visitor-scope";
 
 type LinkType = "OWNER" | "VISITOR";
 type PortalLink = {
@@ -14,7 +15,19 @@ type PortalLink = {
   isActive: boolean;
   lastUsedAt: string | null;
   createdAt: string;
-};
+} & VisitorScope;
+
+const scopeOf = (l: PortalLink): VisitorScope => ({
+  allFolders: l.allFolders,
+  folderIds: l.folderIds ?? [],
+  showUpdates: l.showUpdates,
+  allowChat: l.allowChat,
+});
+const sameScope = (a: VisitorScope, b: VisitorScope) =>
+  a.allFolders === b.allFolders &&
+  a.showUpdates === b.showUpdates &&
+  a.allowChat === b.allowChat &&
+  [...a.folderIds].sort().join() === [...b.folderIds].sort().join();
 
 const LINK_INFO: Record<LinkType, { title: string; description: string; icon: typeof ShieldCheck }> = {
   OWNER: {
@@ -24,7 +37,7 @@ const LINK_INFO: Record<LinkType, { title: string; description: string; icon: ty
   },
   VISITOR: {
     title: "Visitor Link",
-    description: "Everything except the wallet. Share this with anyone who shouldn't see budget or payments.",
+    description: "For anyone who shouldn't see budget or payments. You choose what it shows below.",
     icon: Eye,
   },
 };
@@ -35,15 +48,49 @@ export default function ProjectLinksPage() {
   const [links, setLinks] = useState<PortalLink[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  const [folders, setFolders] = useState<{ id: string; name: string }[]>([]);
+  // Visitor scope being edited (for the active link, or for the next one generated)
+  const [scope, setScope] = useState<VisitorScope>(DEFAULT_VISITOR_SCOPE);
 
   function load() {
     fetch(`/api/projects/${id}/links`)
       .then((r) => r.json())
-      .then((data) => { setLinks(data); setLoading(false); })
+      .then((data: PortalLink[]) => {
+        setLinks(data);
+        const visitor = data.find((l) => l.type === "VISITOR" && l.isActive);
+        if (visitor) setScope(scopeOf(visitor));
+        setLoading(false);
+      })
       .catch(() => { toast.error("Failed to load links"); setLoading(false); });
   }
 
   useEffect(load, [id]);
+  useEffect(() => {
+    fetch(`/api/projects/${id}/folders`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data: { id: string; name: string }[]) => setFolders(data.map((f) => ({ id: f.id, name: f.name }))))
+      .catch(() => {});
+  }, [id]);
+
+  async function saveScope(linkId: string) {
+    setBusy(`scope-${linkId}`);
+    try {
+      const res = await fetch(`/api/projects/${id}/links/${linkId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(scope),
+      });
+      if (!res.ok) throw new Error();
+      const updated: PortalLink = await res.json();
+      setLinks((prev) => prev.map((l) => (l.id === linkId ? updated : l)));
+      setScope(scopeOf(updated));
+      toast.success("Visitor access updated");
+    } catch {
+      toast.error("Failed to update visitor access");
+    } finally {
+      setBusy(null);
+    }
+  }
 
   function urlFor(token: string) {
     return `${window.location.origin}/portal/${token}`;
@@ -60,7 +107,7 @@ export default function ProjectLinksPage() {
       const res = await fetch(`/api/projects/${id}/links`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type }),
+        body: JSON.stringify(type === "VISITOR" ? { type, ...scope } : { type }),
       });
       if (!res.ok) throw new Error();
       toast.success(`${LINK_INFO[type].title} generated`);
@@ -126,6 +173,23 @@ export default function ProjectLinksPage() {
                 <h2 className="font-bold text-gray-900 text-sm">{info.title}</h2>
               </div>
               <p className="text-xs text-gray-500 mb-3">{info.description}</p>
+
+              {type === "VISITOR" && (
+                <>
+                  <VisitorScopeEditor value={scope} onChange={setScope} folders={folders} />
+                  {link && !sameScope(scope, scopeOf(link)) && (
+                    <div className="flex gap-2 mb-3">
+                      <Button variant="outline" size="sm" className="flex-1" onClick={() => setScope(scopeOf(link))}>
+                        Undo
+                      </Button>
+                      <Button size="sm" className="flex-1" onClick={() => saveScope(link.id)} disabled={busy === `scope-${link.id}`}>
+                        {busy === `scope-${link.id}` && <Loader2 size={13} className="animate-spin" />}
+                        Save access
+                      </Button>
+                    </div>
+                  )}
+                </>
+              )}
 
               {link ? (
                 <>

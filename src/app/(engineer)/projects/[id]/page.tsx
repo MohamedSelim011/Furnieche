@@ -215,7 +215,7 @@ export default async function ProjectDetailPage({
         <div className="flex items-center justify-between mb-3">
           <h2 className="font-bold text-gray-900">Recent Updates</h2>
           <Link href={`/projects/${id}/updates`} className="text-xs text-brand-600 font-semibold flex items-center gap-1">
-            View all <ChevronRight size={12} />
+            Full history <ChevronRight size={12} />
           </Link>
         </div>
 

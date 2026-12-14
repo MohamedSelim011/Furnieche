@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Shield, Lock } from "lucide-react";
 import { prisma } from "@/lib/prisma";
@@ -9,6 +10,8 @@ import { PortalNav } from "./portal-nav";
 import { UpdateMedia } from "./update-media";
 import { SmartImg } from "@/components/smart-img";
 import { imgUrl } from "@/lib/img";
+import { isRootFolderVisible, portalScope, portalVisibility } from "@/lib/portal-scope";
+import { dayLabel, groupByMonth } from "@/lib/timeline";
 
 type PortalResult =
   | { status: "ok"; data: NonNullable<Awaited<ReturnType<typeof fetchAccessToken>>> }
@@ -37,6 +40,7 @@ async function fetchAccessToken(token: string) {
             include: {
               media: true,
               comments: { orderBy: { createdAt: "asc" } },
+              folder: { select: { id: true, name: true, parentId: true } },
             },
             orderBy: { createdAt: "desc" },
           },
@@ -75,10 +79,13 @@ function getStatusBadge(status: string) {
 
 export default async function PortalPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ token: string }>;
+  searchParams: Promise<{ folder?: string }>;
 }) {
   const { token } = await params;
+  const { folder: folderParam } = await searchParams;
 
   const result = await getPortalData(token);
 
@@ -93,9 +100,21 @@ export default async function PortalPage({
       : 0;
   const statusBadge = getStatusBadge(project.status);
 
+  // Visitor links only see what the engineer picked; owner links see everything
+  const scope = portalScope(result.data);
+  const visibility = await portalVisibility(project.id, scope);
+  const folders = project.folders.filter((f) => isRootFolderVisible(scope, f.id));
+  const allUpdates = project.updates.filter((u) => visibility.updateOk(u.id));
+  const rootFolderOf = (u: (typeof allUpdates)[number]) => (u.folder ? u.folder.parentId ?? u.folder.id : null);
+  const folderChips = folders.filter((f) => allUpdates.some((u) => rootFolderOf(u) === f.id));
+  const activeFolder = folderChips.find((f) => f.id === folderParam) ?? null;
+  const updates = activeFolder ? allUpdates.filter((u) => rootFolderOf(u) === activeFolder.id) : allUpdates;
+  const months = groupByMonth(updates, (u) => u.createdAt);
+  const folderName = new Map(project.folders.flatMap((f) => [[f.id, f.name], ...f.children.map((c) => [c.id, f.name] as const)]));
+
   return (
     <div className="min-h-screen max-w-md mx-auto pb-24">
-      <PortalNav token={token} linkType={result.data.type} />
+      <PortalNav token={token} linkType={result.data.type} allowChat={scope.chat} />
       {/* Header */}
       <div className="bg-white px-4 pt-10 pb-4 border-b border-gray-100">
         {project.coverUrl && (
@@ -132,89 +151,137 @@ export default async function PortalPage({
         <div className="mt-3 flex items-center gap-2 bg-blue-50 rounded-xl px-3 py-2">
           <Shield size={14} className="text-brand-600 shrink-0" />
           <p className="text-xs text-gray-600">
-            Accessing as <strong>{project.clientName}</strong> · Secure link active · Read-only access
+            {scope.owner ? (
+              <>Accessing as <strong>{project.clientName}</strong> · Secure link active · Read-only access</>
+            ) : (
+              <>Visitor view · Secure link · Read-only access</>
+            )}
           </p>
         </div>
       </div>
 
-      {/* Updates Timeline */}
-      <div className="px-4 pt-4 space-y-1">
-        {project.updates.length === 0 ? (
-          <div className="text-center py-12">
-            <p className="text-gray-400 text-sm">No updates posted yet</p>
-            <p className="text-xs text-gray-300 mt-1">Check back soon for progress updates</p>
-          </div>
-        ) : (
-          project.updates.map((update, index) => (
-            <div key={update.id} className="relative">
-              {/* Timeline dot */}
-              <div className="flex gap-3">
-                <div className="flex flex-col items-center">
-                  <div className={`w-3 h-3 rounded-full mt-1 shrink-0 ${
-                    index === 0 ? "bg-brand-600" : "bg-gray-300"
-                  }`} />
-                  {index < project.updates.length - 1 && (
-                    <div className="w-0.5 bg-gray-200 flex-1 my-1" />
-                  )}
-                </div>
-
-                <div className="flex-1 pb-4">
-                  {/* Date + Category */}
-                  <div className="flex items-center gap-2 mb-2">
-                    <span className="text-xs text-gray-400 font-medium">
-                      {formatDate(update.createdAt).toUpperCase()}, {formatTime(update.createdAt)}
-                    </span>
-                    {update.category && (
-                      <span className="text-[10px] font-bold uppercase tracking-widest text-brand-600 bg-blue-50 px-2 py-0.5 rounded-full">
-                        {update.category}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Update Card */}
-                  <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
-                    <h3 className="font-bold text-gray-900 text-base">{update.title}</h3>
-                    {update.description && (
-                      <p className="text-sm text-gray-600 mt-1.5 leading-relaxed">{update.description}</p>
-                    )}
-
-                    {/* Media */}
-                    {update.media.length > 0 && <UpdateMedia media={update.media} />}
-
-                    {/* Comments */}
-                    {update.comments.length > 0 && (
-                      <div className="mt-3 pt-3 border-t border-gray-50 space-y-2.5">
-                        {update.comments.map((comment) => (
-                          <div key={comment.id} className="flex items-start gap-2">
-                            <div className="w-7 h-7 bg-gray-100 rounded-full flex items-center justify-center shrink-0">
-                              <span className="text-xs font-semibold text-gray-500">
-                                {(comment.clientName || "U")[0].toUpperCase()}
-                              </span>
-                            </div>
-                            <div className="flex-1">
-                              <div className="flex items-baseline gap-2">
-                                <span className="text-xs font-semibold text-gray-700">
-                                  {comment.clientName || "Anonymous"}
-                                  {comment.clientName && " (Client)"}
-                                </span>
-                                <span className="text-[10px] text-gray-400">{formatRelativeTime(comment.createdAt)}</span>
-                              </div>
-                              <p className="text-sm text-gray-600 mt-0.5">{comment.body}</p>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Comment Input */}
-                    <CommentForm updateId={update.id} token={token} clientName={project.clientName} clientEmail={project.clientEmail} />
-                  </div>
-                </div>
+      {/* Updates timeline: full history, newest first, grouped by month */}
+      {scope.updates && (
+        <div className="px-4 pt-4">
+          {allUpdates.length > 0 && (
+            <div className="mb-3">
+              <div className="flex items-baseline justify-between mb-2">
+                <h2 className="font-bold text-gray-900">Project history</h2>
+                <span className="text-xs text-gray-400">
+                  {updates.length} update{updates.length === 1 ? "" : "s"}
+                </span>
               </div>
+              {folderChips.length > 1 && (
+                <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+                  <Link
+                    href={`/portal/${token}`}
+                    scroll={false}
+                    className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                      !activeFolder ? "bg-brand-600 border-brand-600 text-white" : "bg-white border-gray-200 text-gray-600"
+                    }`}
+                  >
+                    All
+                  </Link>
+                  {folderChips.map((f) => (
+                    <Link
+                      key={f.id}
+                      href={`/portal/${token}?folder=${f.id}`}
+                      scroll={false}
+                      className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold ${
+                        activeFolder?.id === f.id ? "bg-brand-600 border-brand-600 text-white" : "bg-white border-gray-200 text-gray-600"
+                      }`}
+                    >
+                      {f.name}
+                    </Link>
+                  ))}
+                </div>
+              )}
             </div>
-          ))
-        )}
-      </div>
+          )}
+
+          {updates.length === 0 ? (
+            <div className="text-center py-12">
+              <p className="text-gray-400 text-sm">No updates posted yet</p>
+              <p className="text-xs text-gray-300 mt-1">Check back soon for progress updates</p>
+            </div>
+          ) : (
+            months.map((month, mi) => (
+              <section key={month.key} className="mb-2">
+                <p className="sticky top-0 z-10 -mx-4 px-4 py-2 bg-[#fbf9f6]/90 backdrop-blur text-xs font-bold uppercase tracking-widest text-gray-500">
+                  {month.label}
+                </p>
+                {month.items.map((update, index) => {
+                  const isNewest = mi === 0 && index === 0;
+                  const isLast = mi === months.length - 1 && index === month.items.length - 1;
+                  return (
+                    <div key={update.id} className="flex gap-3">
+                      <div className="flex flex-col items-center">
+                        <div className={`w-3 h-3 rounded-full mt-1 shrink-0 ${isNewest ? "bg-brand-600" : "bg-gray-300"}`} />
+                        {!isLast && <div className="w-0.5 bg-gray-200 flex-1 my-1" />}
+                      </div>
+
+                      <div className="flex-1 min-w-0 pb-4">
+                        <div className="flex flex-wrap items-center gap-2 mb-2">
+                          <span className="text-xs text-gray-500 font-semibold">
+                            {dayLabel(update.createdAt)} · {formatTime(update.createdAt)}
+                          </span>
+                          {update.folderId && folderName.get(update.folderId) && (
+                            <span className="text-[10px] font-semibold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">
+                              {folderName.get(update.folderId)}
+                            </span>
+                          )}
+                          {update.category && (
+                            <span className="text-[10px] font-bold uppercase tracking-widest text-brand-600 bg-blue-50 px-2 py-0.5 rounded-full">
+                              {update.category}
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-4">
+                          <h3 className="font-bold text-gray-900 text-base">{update.title}</h3>
+                          {update.description && (
+                            <p className="text-sm text-gray-600 mt-1.5 leading-relaxed whitespace-pre-line">{update.description}</p>
+                          )}
+
+                          {update.media.length > 0 && <UpdateMedia media={update.media} />}
+
+                          {scope.chat && update.comments.length > 0 && (
+                            <div className="mt-3 pt-3 border-t border-gray-50 space-y-2.5">
+                              {update.comments.map((comment) => (
+                                <div key={comment.id} className="flex items-start gap-2">
+                                  <div className="w-7 h-7 bg-gray-100 rounded-full flex items-center justify-center shrink-0">
+                                    <span className="text-xs font-semibold text-gray-500">
+                                      {(comment.clientName || "U")[0].toUpperCase()}
+                                    </span>
+                                  </div>
+                                  <div className="flex-1">
+                                    <div className="flex items-baseline gap-2">
+                                      <span className="text-xs font-semibold text-gray-700">
+                                        {comment.clientName || "Anonymous"}
+                                        {comment.clientName && " (Client)"}
+                                      </span>
+                                      <span className="text-[10px] text-gray-400">{formatRelativeTime(comment.createdAt)}</span>
+                                    </div>
+                                    <p className="text-sm text-gray-600 mt-0.5">{comment.body}</p>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {scope.chat && (
+                            <CommentForm updateId={update.id} token={token} clientName={project.clientName} clientEmail={project.clientEmail} />
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </section>
+            ))
+          )}
+        </div>
+      )}
 
       {/* Footer */}
       <div className="mx-4 mt-4 text-center">
@@ -243,7 +310,7 @@ export default async function PortalPage({
         )}
 
         {/* Test 2: expandable project scope */}
-        <ScopeSection folders={project.folders} token={token} />
+        <ScopeSection folders={folders} token={token} allowChat={scope.chat} />
 
         <p className="text-[10px] text-gray-300 mt-3 uppercase tracking-widest">Secure Client Portal v2.4.0</p>
       </div>

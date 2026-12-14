@@ -5,6 +5,7 @@ import { getAttachmentInfo } from "@/lib/chat";
 import { ChatThread } from "@/components/chat/chat-thread";
 import { imgUrl } from "@/lib/img";
 import { PortalNav } from "../portal-nav";
+import { portalScope, portalVisibility } from "@/lib/portal-scope";
 
 export default async function PortalChatPage({
   params,
@@ -31,9 +32,15 @@ export default async function PortalChatPage({
     },
   });
   if (!isPortalTokenValid(accessToken)) notFound();
+  const scope = portalScope(accessToken);
+  if (!scope.chat) notFound();
 
   const { project } = accessToken;
-  const attachment = await getAttachmentInfo(project.id, file, update);
+  // Ignore a ?file= / ?update= this link isn't allowed to see
+  const visibility = await portalVisibility(project.id, scope);
+  const allowedFile = file && (await visibility.fileOk(file)) ? file : undefined;
+  const allowedUpdate = update && visibility.updateOk(update) ? update : undefined;
+  const attachment = await getAttachmentInfo(project.id, allowedFile, allowedUpdate);
   const teamName = project.company?.name ?? project.engineer.name ?? "Your engineer";
 
   return (

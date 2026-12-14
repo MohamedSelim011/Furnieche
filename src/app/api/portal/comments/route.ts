@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { CLIENT_COOKIE_NAME } from "@/lib/constants";
 import { sendNewCommentEmail } from "@/lib/email";
 import { isPortalTokenValid } from "@/lib/authz";
+import { portalScope, portalVisibility } from "@/lib/portal-scope";
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
@@ -45,6 +46,11 @@ export async function POST(req: NextRequest) {
     select: { id: true },
   });
   if (!update) {
+    return NextResponse.json({ error: "Update not found" }, { status: 404 });
+  }
+  // Visitor links follow the scopes the engineer picked (comments are part of the chat)
+  const scope = portalScope(accessToken);
+  if (!scope.chat || !(await portalVisibility(accessToken.projectId, scope)).updateOk(update.id)) {
     return NextResponse.json({ error: "Update not found" }, { status: 404 });
   }
 
