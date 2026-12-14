@@ -23,17 +23,26 @@ export function DepositForm({ token }: { token: string }) {
     if (file.size > 5 * 1024 * 1024) { toast.error("File must be under 5MB"); return; }
     setUploading(true);
     try {
-      const ext = file.name.split(".").pop();
-      const path = `payment-proofs/${Date.now()}.${ext}`;
+      // Portal clients aren't signed in: storage only accepts their upload
+      // under a folder named after the SHA-256 of a valid owner portal token
+      // (see prisma/sql/2026-12-14-lockdown-and-proof-uploads.sql). Hashing
+      // keeps the token itself out of the public file URL.
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+      const tokenHash = Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+      const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const path = `payment-proofs/${tokenHash}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
       const { error } = await supabase.storage
         .from("furniche-media")
-        .upload(path, file, { contentType: file.type, upsert: true });
+        .upload(path, file, { contentType: file.type || undefined, upsert: false });
       if (error) throw error;
       const { data: { publicUrl } } = supabase.storage.from("furniche-media").getPublicUrl(path);
       setScreenshotUrl(publicUrl);
       toast.success("Screenshot uploaded");
-    } catch {
-      toast.error("Upload failed");
+    } catch (err) {
+      console.error("Proof upload failed:", err);
+      toast.error("Upload failed — please try again or send the screenshot in the chat");
     } finally {
       setUploading(false);
       e.target.value = "";
