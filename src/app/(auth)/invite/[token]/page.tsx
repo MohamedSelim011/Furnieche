@@ -101,7 +101,11 @@ export default function InvitePage() {
             ) : (
               <div className="space-y-3">
                 <Button asChild fullWidth>
-                  <Link href={`/register?email=${encodeURIComponent(invite.email)}`}>Create Account</Link>
+                  <Link
+                    href={`/register?email=${encodeURIComponent(invite.email)}&next=${encodeURIComponent(`/invite/${token}`)}`}
+                  >
+                    Create Account
+                  </Link>
                 </Button>
                 <Button variant="outline" fullWidth asChild>
                   <Link href="/login">I already have an account</Link>

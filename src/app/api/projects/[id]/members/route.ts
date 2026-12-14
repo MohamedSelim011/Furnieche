@@ -45,15 +45,25 @@ export async function POST(
   const access = await getProjectAccess(user.id, id);
   if (access.role !== "OWNER") return NextResponse.json({ error: "Not found" }, { status: 404 });
 
-  const project = await prisma.project.findUnique({ where: { id }, select: { companyId: true } });
+  const [project, owner] = await Promise.all([
+    prisma.project.findUnique({ where: { id }, select: { companyId: true } }),
+    prisma.user.findUnique({ where: { id: user.id }, select: { companyId: true } }),
+  ]);
   const body = await req.json();
   const { userId, role, canViewBudget, folderIds } = body;
   if (!userId) return NextResponse.json({ error: "Missing userId" }, { status: 400 });
 
+  // Projects created before the owner joined a company have no companyId, so
+  // fall back to the owner's company (the same list the Share picker shows).
+  const companyId = project?.companyId ?? owner?.companyId ?? null;
+
   // The invited user must be in the same company.
   const teammate = await prisma.user.findUnique({ where: { id: userId } });
-  if (!teammate || !project?.companyId || teammate.companyId !== project.companyId) {
-    return NextResponse.json({ error: "User is not a member of your company" }, { status: 400 });
+  if (!teammate || !companyId || teammate.companyId !== companyId) {
+    return NextResponse.json({ error: "This person is not a member of your company" }, { status: 400 });
+  }
+  if (!project?.companyId) {
+    await prisma.project.update({ where: { id }, data: { companyId } });
   }
 
   // Only main (root) folders of this project are valid grants.

@@ -20,14 +20,18 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
+  // Where the confirmation email should land (e.g. back on a team invite)
+  const [next, setNext] = useState<string | null>(null);
 
-  // Prefill from ?email= (e.g. arriving from a team invite link) without
-  // useSearchParams, which would force this static page into a Suspense
-  // boundary just for this optional convenience.
+  // Prefill from ?email= / ?next= (e.g. arriving from a team invite link)
+  // without useSearchParams, which would force this static page into a
+  // Suspense boundary just for this optional convenience.
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const invited = params.get("email");
     if (invited) setEmail(invited);
+    const n = params.get("next");
+    if (n && n.startsWith("/") && !n.startsWith("//")) setNext(n);
   }, []);
 
   async function handleRegister(e: React.FormEvent) {
@@ -43,7 +47,9 @@ export default function RegisterPage() {
         password,
         options: {
           data: { full_name: name.trim() || undefined },
-          emailRedirectTo: `${window.location.origin}/auth/callback`,
+          emailRedirectTo: `${window.location.origin}/auth/callback${
+            next ? `?next=${encodeURIComponent(next)}` : ""
+          }`,
         },
       });
       if (error) throw error;

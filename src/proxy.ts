@@ -33,7 +33,13 @@ export async function proxy(request: NextRequest) {
   // Public routes — no auth required
   const isPublic =
     pathname.startsWith("/login") ||
+    pathname.startsWith("/register") ||
     pathname.startsWith("/forgot-password") ||
+    pathname === "/pricing" ||
+    // Team invite links are opened before the invitee has an account;
+    // accepting (POST) still checks sign-in inside the route
+    pathname.startsWith("/invite/") ||
+    pathname.startsWith("/api/invites/") ||
     pathname.startsWith("/auth/") ||
     pathname.startsWith("/portal/") ||
     // Client portal APIs authenticate with the portal token, not a login

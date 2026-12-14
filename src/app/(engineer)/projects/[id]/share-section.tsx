@@ -89,14 +89,17 @@ export function ShareSection({
           ...(restrictFolders && { folderIds: Array.from(newFolderIds) }),
         }),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error ?? "Failed to add teammate");
+      }
       toast.success("Teammate added to project");
       setSelectedTeammate("");
       setNewFolderIds(new Set());
       setRestrictFolders(false);
       router.refresh();
-    } catch {
-      toast.error("Failed to add teammate");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to add teammate");
     } finally {
       setSaving(false);
     }
